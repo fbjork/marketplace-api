@@ -1,5 +1,5 @@
-import { and, desc, eq, gt } from "drizzle-orm";
-import { db } from "../db";
+import { and, desc, eq, gt } from 'drizzle-orm';
+import { db } from '../db';
 import {
   type NewOrder,
   type Order,
@@ -8,22 +8,14 @@ import {
   orders,
   products,
   users,
-} from "../db/schema";
-import {
-  ConflictError,
-  NotFoundError,
-  ValidationError,
-} from "../middleware/error";
-import type {
-  OrderItemStatus,
-  OrderListParams,
-  SellerOrderListParams,
-} from "../types";
-import { calculateCartTotal, clearCart, getCartWithItems } from "./cart";
-import * as notifications from "./notifications";
-import { createPaymentIntent, createStripeCustomer } from "./payments";
-import * as payoutService from "./payouts";
-import { decrementInventory, incrementInventory } from "./products";
+} from '../db/schema';
+import { ConflictError, NotFoundError, ValidationError } from '../middleware/error';
+import type { OrderItemStatus, OrderListParams, SellerOrderListParams } from '../types';
+import { calculateCartTotal, clearCart, getCartWithItems } from './cart';
+import * as notifications from './notifications';
+import { createPaymentIntent, createStripeCustomer } from './payments';
+import * as payoutService from './payouts';
+import { decrementInventory, incrementInventory } from './products';
 
 export interface OrderWithItems extends Order {
   items: (OrderItem & { product?: any; seller?: any })[];
@@ -37,12 +29,12 @@ export interface InventoryConflict {
 }
 
 export async function createOrderFromCart(
-  userId: number,
+  userId: number
 ): Promise<{ order: OrderWithItems; clientSecret: string }> {
   const cart = await getCartWithItems(userId);
 
   if (cart.items.length === 0) {
-    throw new ValidationError("Cart is empty");
+    throw new ValidationError('Cart is empty');
   }
 
   // Validate inventory for all items
@@ -56,14 +48,14 @@ export async function createOrderFromCart(
     if (!product) {
       conflicts.push({
         productId: item.productId,
-        productName: "Unknown product",
+        productName: 'Unknown product',
         requestedQuantity: item.quantity,
         availableQuantity: 0,
       });
       continue;
     }
 
-    if (product.status !== "active") {
+    if (product.status !== 'active') {
       conflicts.push({
         productId: item.productId,
         productName: product.name,
@@ -84,7 +76,7 @@ export async function createOrderFromCart(
   }
 
   if (conflicts.length > 0) {
-    const error = new ConflictError("Some items have insufficient inventory");
+    const error = new ConflictError('Some items have insufficient inventory');
     (error as any).conflictingItems = conflicts;
     throw error;
   }
@@ -95,7 +87,7 @@ export async function createOrderFromCart(
   });
 
   if (!user) {
-    throw new NotFoundError("User", userId);
+    throw new NotFoundError('User', userId);
   }
 
   const stripeCustomerId = await createStripeCustomer(user);
@@ -109,7 +101,7 @@ export async function createOrderFromCart(
     .values({
       buyerId: userId,
       totalInCents,
-      status: "pending",
+      status: 'pending',
     } as NewOrder)
     .returning();
 
@@ -126,20 +118,16 @@ export async function createOrderFromCart(
         sellerId: product.sellerId,
         quantity: item.quantity,
         priceInCents: item.priceInCents,
-        status: "pending",
+        status: 'pending',
       });
     }
   }
 
   // Create payment intent
-  const paymentIntent = await createPaymentIntent(
-    totalInCents,
-    stripeCustomerId,
-    {
-      orderId: order.id.toString(),
-      userId: userId.toString(),
-    },
-  );
+  const paymentIntent = await createPaymentIntent(totalInCents, stripeCustomerId, {
+    orderId: order.id.toString(),
+    userId: userId.toString(),
+  });
 
   // Update order with payment intent ID
   await db
@@ -161,7 +149,7 @@ export async function createOrderFromCart(
 
 export async function getOrderById(
   orderId: number,
-  userId?: number,
+  userId?: number
 ): Promise<OrderWithItems | null> {
   const order = await db.query.orders.findFirst({
     where: userId
@@ -187,7 +175,7 @@ export async function getOrderById(
 
 export async function getBuyerOrders(
   userId: number,
-  params: OrderListParams,
+  params: OrderListParams
 ): Promise<{
   items: OrderWithItems[];
   nextCursor: string | null;
@@ -230,39 +218,30 @@ export async function getBuyerOrders(
   const hasMore = items.length > limit;
   const resultItems = hasMore ? items.slice(0, limit) : items;
   const nextCursor =
-    hasMore && resultItems.length > 0
-      ? resultItems[resultItems.length - 1].id.toString()
-      : null;
+    hasMore && resultItems.length > 0 ? resultItems[resultItems.length - 1].id.toString() : null;
 
   return { items: resultItems, nextCursor, hasMore };
 }
 
-export async function cancelOrder(
-  orderId: number,
-  userId: number,
-): Promise<OrderWithItems> {
+export async function cancelOrder(orderId: number, userId: number): Promise<OrderWithItems> {
   const order = await getOrderById(orderId, userId);
 
   if (!order) {
-    throw new NotFoundError("Order", orderId);
+    throw new NotFoundError('Order', orderId);
   }
 
   // Can only cancel pending orders
-  if (order.status !== "pending" && order.status !== "paid") {
-    throw new ValidationError(
-      "Can only cancel orders that have not been shipped",
-    );
+  if (order.status !== 'pending' && order.status !== 'paid') {
+    throw new ValidationError('Can only cancel orders that have not been shipped');
   }
 
   // Check if any items have been shipped
   const shippedItems = order.items.filter(
-    (item) => item.status === "shipped" || item.status === "delivered",
+    (item) => item.status === 'shipped' || item.status === 'delivered'
   );
 
   if (shippedItems.length > 0) {
-    throw new ValidationError(
-      "Cannot cancel order - some items have already shipped",
-    );
+    throw new ValidationError('Cannot cancel order - some items have already shipped');
   }
 
   // Restore inventory for all items
@@ -273,7 +252,7 @@ export async function cancelOrder(
   // Update order status
   await db
     .update(orders)
-    .set({ status: "cancelled", updatedAt: new Date() })
+    .set({ status: 'cancelled', updatedAt: new Date() })
     .where(eq(orders.id, orderId));
 
   // Notify buyer
@@ -285,9 +264,7 @@ export async function cancelOrder(
   return (await getOrderById(orderId))!;
 }
 
-export async function handlePaymentSucceeded(
-  paymentIntentId: string,
-): Promise<void> {
+export async function handlePaymentSucceeded(paymentIntentId: string): Promise<void> {
   const order = await db.query.orders.findFirst({
     where: eq(orders.stripePaymentIntentId, paymentIntentId),
     with: {
@@ -304,7 +281,7 @@ export async function handlePaymentSucceeded(
   // Update order status to paid
   await db
     .update(orders)
-    .set({ status: "paid", updatedAt: new Date() })
+    .set({ status: 'paid', updatedAt: new Date() })
     .where(eq(orders.id, order.id));
 
   // Decrement inventory for all items
@@ -324,9 +301,7 @@ export async function handlePaymentSucceeded(
       where: eq(users.id, sellerId),
     });
     if (seller) {
-      const sellerItems = order.items.filter(
-        (item) => item.sellerId === sellerId,
-      );
+      const sellerItems = order.items.filter((item) => item.sellerId === sellerId);
       await notifications.notifySellerNewOrder(seller, order, sellerItems);
     }
   }
@@ -335,7 +310,7 @@ export async function handlePaymentSucceeded(
 // Seller order management
 export async function getSellerOrderItems(
   sellerId: number,
-  params: SellerOrderListParams,
+  params: SellerOrderListParams
 ): Promise<{
   items: OrderItem[];
   nextCursor: string | null;
@@ -369,48 +344,39 @@ export async function getSellerOrderItems(
   const hasMore = items.length > limit;
   const resultItems = hasMore ? items.slice(0, limit) : items;
   const nextCursor =
-    hasMore && resultItems.length > 0
-      ? resultItems[resultItems.length - 1].id.toString()
-      : null;
+    hasMore && resultItems.length > 0 ? resultItems[resultItems.length - 1].id.toString() : null;
 
   return { items: resultItems, nextCursor, hasMore };
 }
 
-const ORDER_ITEM_STATUS_TRANSITIONS: Record<
-  OrderItemStatus,
-  OrderItemStatus[]
-> = {
-  pending: ["processing"],
-  processing: ["shipped"],
-  shipped: ["delivered"],
+const ORDER_ITEM_STATUS_TRANSITIONS: Record<OrderItemStatus, OrderItemStatus[]> = {
+  pending: ['processing'],
+  processing: ['shipped'],
+  shipped: ['delivered'],
   delivered: [],
 };
 
 export async function updateOrderItemStatus(
   orderItemId: number,
   sellerId: number,
-  newStatus: OrderItemStatus,
+  newStatus: OrderItemStatus
 ): Promise<OrderItem> {
   const item = await db.query.orderItems.findFirst({
-    where: and(
-      eq(orderItems.id, orderItemId),
-      eq(orderItems.sellerId, sellerId),
-    ),
+    where: and(eq(orderItems.id, orderItemId), eq(orderItems.sellerId, sellerId)),
     with: {
       order: true,
     },
   });
 
   if (!item) {
-    throw new NotFoundError("Order item", orderItemId);
+    throw new NotFoundError('Order item', orderItemId);
   }
 
   // Validate status transition
-  const allowedTransitions =
-    ORDER_ITEM_STATUS_TRANSITIONS[item.status as OrderItemStatus] || [];
+  const allowedTransitions = ORDER_ITEM_STATUS_TRANSITIONS[item.status as OrderItemStatus] || [];
   if (!allowedTransitions.includes(newStatus)) {
     throw new ValidationError(
-      `Cannot transition from ${item.status} to ${newStatus}. Allowed: ${allowedTransitions.join(", ") || "none"}`,
+      `Cannot transition from ${item.status} to ${newStatus}. Allowed: ${allowedTransitions.join(', ') || 'none'}`
     );
   }
 
@@ -422,7 +388,7 @@ export async function updateOrderItemStatus(
     .returning();
 
   // Send notification for shipped items
-  if (newStatus === "shipped") {
+  if (newStatus === 'shipped') {
     const order = await db.query.orders.findFirst({
       where: eq(orders.id, item.orderId),
       with: { buyer: true },
@@ -431,12 +397,7 @@ export async function updateOrderItemStatus(
       where: eq(users.id, sellerId),
     });
     if (order && (order as any).buyer && seller) {
-      await notifications.notifyOrderItemShipped(
-        (order as any).buyer,
-        seller,
-        order,
-        updated,
-      );
+      await notifications.notifyOrderItemShipped((order as any).buyer, seller, order, updated);
     }
   }
 
@@ -457,22 +418,20 @@ async function updateOrderStatusBasedOnItems(orderId: number): Promise<void> {
 
   if (!order) return;
 
-  const allDelivered = order.items.every((item) => item.status === "delivered");
+  const allDelivered = order.items.every((item) => item.status === 'delivered');
   const anyShipped = order.items.some(
-    (item) => item.status === "shipped" || item.status === "delivered",
+    (item) => item.status === 'shipped' || item.status === 'delivered'
   );
-  const anyProcessing = order.items.some(
-    (item) => item.status === "processing",
-  );
+  const anyProcessing = order.items.some((item) => item.status === 'processing');
 
   let newStatus = order.status;
 
   if (allDelivered) {
-    newStatus = "delivered";
+    newStatus = 'delivered';
   } else if (anyShipped) {
-    newStatus = "shipped";
+    newStatus = 'shipped';
   } else if (anyProcessing) {
-    newStatus = "processing";
+    newStatus = 'processing';
   }
 
   if (newStatus !== order.status) {
@@ -482,7 +441,7 @@ async function updateOrderStatusBasedOnItems(orderId: number): Promise<void> {
       .where(eq(orders.id, orderId));
 
     // Notify buyer when order is fully delivered
-    if (newStatus === "delivered" && (order as any).buyer) {
+    if (newStatus === 'delivered' && (order as any).buyer) {
       await notifications.notifyOrderDelivered((order as any).buyer, order);
 
       // Create payouts for sellers when order is delivered

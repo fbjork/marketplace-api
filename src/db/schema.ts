@@ -210,7 +210,10 @@ export const payouts = pgTable(
     grossAmountInCents: integer('gross_amount_in_cents').notNull(),
     commissionInCents: integer('commission_in_cents').notNull(),
     netAmountInCents: integer('net_amount_in_cents').notNull(),
-    commissionRate: decimal('commission_rate', { precision: 5, scale: 4 }).notNull(),
+    commissionRate: decimal('commission_rate', {
+      precision: 5,
+      scale: 4,
+    }).notNull(),
     stripeTransferId: varchar('stripe_transfer_id', { length: 255 }),
     status: payoutStatusEnum('status').default('pending').notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -235,14 +238,22 @@ export const usersRelations = relations(users, ({ many, one }) => ({
 }));
 
 export const categoriesRelations = relations(categories, ({ one, many }) => ({
-  parent: one(categories, { fields: [categories.parentId], references: [categories.id] }),
-  children: many(categories),
+  parent: one(categories, {
+    fields: [categories.parentId],
+    references: [categories.id],
+    relationName: 'categories',
+  }),
+  children: many(categories, { relationName: 'categories' }),
   products: many(products),
 }));
 
 export const productsRelations = relations(products, ({ one }) => ({
   seller: one(users, { fields: [products.sellerId], references: [users.id] }),
-  category: one(categories, { fields: [products.categoryId], references: [categories.id] }),
+  category: one(categories, {
+    fields: [products.categoryId],
+    references: [categories.id],
+    relationName: 'productCategory',
+  }),
 }));
 
 export const cartsRelations = relations(carts, ({ one, many }) => ({
@@ -252,7 +263,10 @@ export const cartsRelations = relations(carts, ({ one, many }) => ({
 
 export const cartItemsRelations = relations(cartItems, ({ one }) => ({
   cart: one(carts, { fields: [cartItems.cartId], references: [carts.id] }),
-  product: one(products, { fields: [cartItems.productId], references: [products.id] }),
+  product: one(products, {
+    fields: [cartItems.productId],
+    references: [products.id],
+  }),
 }));
 
 export const ordersRelations = relations(orders, ({ one, many }) => ({
@@ -262,7 +276,10 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
 
 export const orderItemsRelations = relations(orderItems, ({ one }) => ({
   order: one(orders, { fields: [orderItems.orderId], references: [orders.id] }),
-  product: one(products, { fields: [orderItems.productId], references: [products.id] }),
+  product: one(products, {
+    fields: [orderItems.productId],
+    references: [products.id],
+  }),
   seller: one(users, { fields: [orderItems.sellerId], references: [users.id] }),
 }));
 
