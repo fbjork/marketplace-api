@@ -1,6 +1,6 @@
 import { and, desc, eq, gt } from 'drizzle-orm';
 import { db } from '../db';
-import { type Payout, orders, payouts } from '../db/schema';
+import { orders, type Payout, payouts } from '../db/schema';
 import { NotFoundError, ValidationError } from '../middleware/error';
 import type { PayoutListParams } from '../types';
 import { createTransfer, getAccountStatus } from './payments';

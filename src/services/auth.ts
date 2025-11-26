@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { SignJWT, jwtVerify } from 'jose';
+import { jwtVerify, SignJWT } from 'jose';
 import { db } from '../db';
 import { type NewUser, type User, users } from '../db/schema';
 import { ConflictError, UnauthorizedError, ValidationError } from '../middleware/error';

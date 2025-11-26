@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, gte, ilike, lte, or, sql } from 'drizzle-orm';
 import { db } from '../db';
-import { type NewProduct, type Product, categories, orderItems, products } from '../db/schema';
+import { categories, type NewProduct, orderItems, type Product, products } from '../db/schema';
 import { ConflictError, ForbiddenError, NotFoundError } from '../middleware/error';
 import type { CreateProductRequest, ProductListParams, UpdateProductRequest } from '../types';
 
